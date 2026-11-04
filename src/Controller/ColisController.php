@@ -12,6 +12,8 @@ use App\Form\ColisType;
 use App\Form\EncaissementType;
 use App\Repository\ClientRepository;
 use App\Repository\ColisRepository;
+use App\Service\Etiquettes;
+use App\Repository\UserRepository;
 use App\Repository\ExpeditionRepository;
 use App\Repository\JournalRepository;
 use App\Repository\TypeMarchandiseRepository;
@@ -58,20 +60,10 @@ class ColisController extends AbstractController
     }
 
     #[Route('', name: 'colis_index', methods: ['GET'])]
-    public function index(Request $request, ColisRepository $colisRepository, ExpeditionRepository $expeditions, ExportExcel $excel): Response
+    public function index(Request $request, ColisRepository $colisRepository, ExpeditionRepository $expeditions, ExportExcel $excel, UserRepository $users): Response
     {
-        $filtres = [
-            'q' => $request->query->getString('q'),
-            'statut' => $request->query->getString('statut'),
-            'paiement' => $request->query->getString('paiement'),
-            'expedition' => $this->chiffreur->decodeOptionnel($request->query->get('expedition')),
-            'du' => $request->query->getString('du'),
-            'au' => $request->query->getString('au'),
-        ];
-        // Liste allégée : sans recherche ni filtre, les colis déjà récupérés par le destinataire sont masqués
-        // (l'export Excel, lui, reste complet).
-        $recherche = [] !== array_filter($filtres);
-        $masquerRecuperes = !$recherche && !$request->query->getBoolean('tous') && 'csv' !== $request->query->get('export');
+        $filtres = $this->filtres($request);
+        $masquerRecuperes = $this->masquerRecuperes($request, $filtres) && 'csv' !== $request->query->get('export');
         $qb = $colisRepository->filtreQb($this->getUser(), $filtres + ['sansRecuperes' => $masquerRecuperes]);
 
         if ('csv' === $request->query->get('export')) {
@@ -105,7 +97,54 @@ class ColisController extends AbstractController
             'statuts' => StatutColis::cases(),
             'statutsPaiement' => StatutPaiement::cases(),
             'expeditions' => $expeditions->filtreQb($this->getUser())->setMaxResults(50)->getQuery()->getResult(),
+            // Filtre « Ajouté par » (le chauffeur qui a ramassé et saisi les colis) : administrateur seulement.
+            'agents' => $this->isGranted(User::ROLE_ADMIN) ? array_values(array_filter($users->findBy(['actif' => true], ['prenom' => 'ASC']),
+                fn (User $u) => \in_array($u->getRolePrincipal(), [User::ROLE_ADMIN, User::ROLE_RAMASSAGE], true))) : [],
         ]);
+    }
+
+    /**
+     * Étiquettes de tous les colis de la liste filtrée (ex. : ceux ramassés par un chauffeur aujourd'hui),
+     * à imprimer d'un coup puis coller sur les colis.
+     */
+    #[Route('/etiquettes.pdf', name: 'colis_etiquettes_liste', methods: ['GET'])]
+    public function etiquettesListe(Request $request, ColisRepository $colisRepository, Etiquettes $etiquettes): Response
+    {
+        $filtres = $this->filtres($request);
+        $colis = $colisRepository->filtreQb($this->getUser(), $filtres + ['sansRecuperes' => $this->masquerRecuperes($request, $filtres)])
+            ->setMaxResults(Etiquettes::MAX)->getQuery()->getResult();
+        if (!$colis) {
+            $this->addFlash('warning', 'Aucun colis à étiqueter pour ces critères.');
+
+            return $this->redirectToRoute('colis_index', array_filter($request->query->all(), fn ($v, $k) => \in_array($k, ['q', 'statut', 'paiement', 'expedition', 'du', 'au', 'agent', 'tous'], true), \ARRAY_FILTER_USE_BOTH));
+        }
+
+        return new Response($etiquettes->pdf($colis, $request->query->getString('format'), null, $request->query->getInt('debut', 1)), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="etiquettes-'.date('Y-m-d').'.pdf"',
+        ]);
+    }
+
+    /** Filtres de la liste des colis (repris par l'export Excel et l'impression des étiquettes). */
+    private function filtres(Request $request): array
+    {
+        $date = fn (string $cle) => preg_match('/^\d{4}-\d{2}-\d{2}$/', $v = $request->query->getString($cle)) ? $v : '';
+
+        return [
+            'q' => $request->query->getString('q'),
+            'statut' => $request->query->getString('statut'),
+            'paiement' => $request->query->getString('paiement'),
+            'expedition' => $this->chiffreur->decodeOptionnel($request->query->get('expedition')),
+            'du' => $date('du'),
+            'au' => $date('au'),
+            'agent' => $this->isGranted(User::ROLE_ADMIN) ? $this->chiffreur->decodeOptionnel($request->query->get('agent')) : null,
+        ];
+    }
+
+    /** Liste allégée : sans recherche ni filtre, les colis déjà récupérés par le destinataire sont masqués. */
+    private function masquerRecuperes(Request $request, array $filtres): bool
+    {
+        return [] === array_filter($filtres) && !$request->query->getBoolean('tous');
     }
 
     /** Vérification avant l'envoi du formulaire : colis semblables (même expéditeur, même destinataire, 3 derniers jours). */

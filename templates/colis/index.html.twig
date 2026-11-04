@@ -8,6 +8,9 @@
         <div class="d-flex flex-wrap align-items-center gap-3"><h4 class="card-title mb-0">{{ colis.total }} colis</h4>{% if colis.total > 10 %}{% include 'partials/_lignes_par_page.html.twig' with {pagination: colis} %}{% endif %}</div>
         <div class="d-flex gap-2">
             <a href="?{{ app.request.query.all|merge({export: 'csv', page: null})|url_encode }}" class="btn btn-outline-primary btn-sm btn-rounded"><i class="fas fa-file-excel me-1"></i> Export Excel</a>
+            {% if colis.total %}
+            <button type="button" class="btn btn-outline-primary btn-sm btn-rounded" data-bs-toggle="modal" data-bs-target="#modal-etiquettes"><i class="fas fa-tags me-1"></i> Imprimer les étiquettes</button>
+            {% endif %}
             {% if is_granted('ROLE_RAMASSAGE') %}
                 <a href="{{ path('colis_new') }}" class="btn btn-primary btn-sm btn-rounded"><i class="fas fa-plus me-1"></i> Nouveau colis</a>
             {% endif %}
@@ -33,6 +36,14 @@
                 <select name="expedition" class="form-select form-control">
                     <option value="">Toutes expéditions</option>
                     {% for e in expeditions %}<option value="{{ hid(e.id) }}" {{ filtres.expedition == e.id ? 'selected' }}>{{ e.numero }} · {{ e.destination.label }}</option>{% endfor %}
+                </select>
+            </div>
+            {% endif %}
+            {% if agents %}
+            <div class="col-md-2">
+                <select name="agent" class="form-select form-control" aria-label="Ajouté par">
+                    <option value="">Ajouté par : tous</option>
+                    {% for u in agents %}<option value="{{ hid(u.id) }}" {{ filtres.agent == u.id ? 'selected' }}>{{ u.nomComplet }}</option>{% endfor %}
                 </select>
             </div>
             {% endif %}
@@ -107,4 +118,14 @@
         {% include 'partials/_pagination.html.twig' with {pagination: colis} %}
     </div>
 </div>
+{% if colis.total %}
+{% set agentChoisi = agents|filter(u => u.id == filtres.agent)|first %}
+{% include 'partials/_modal_etiquettes.html.twig' with {
+    action: path('colis_etiquettes_liste'),
+    nombre: null,
+    titre: 'Étiquettes des ' ~ colis.total ~ ' colis' ~ (agentChoisi ? ' ajoutés par ' ~ agentChoisi.nomComplet : ''),
+    aide: 'Une étiquette par carton pour chaque colis de la liste (filtres en cours), à coller sur les colis. ' ~ constant('App\\Service\\Etiquettes::MAX') ~ ' étiquettes au plus par impression : utilisez les dates pour réduire la liste si besoin.',
+    champs: {q: filtres.q, statut: filtres.statut, paiement: filtres.paiement, expedition: filtres.expedition ? hid(filtres.expedition) : null, du: filtres.du, au: filtres.au, agent: filtres.agent ? hid(filtres.agent) : null, tous: app.request.query.get('tous')},
+} %}
+{% endif %}
 {% endblock %}

@@ -96,6 +96,39 @@ final class EtiquettesTest extends WebTestCase
         $this->assertStringStartsWith('data:image/png;base64,', Code128::pngDataUri('ST2610-0001'));
     }
 
+    public function testEtiquettesDesColisDUnChauffeur(): void
+    {
+        $this->connecter('admin');
+        $chauffeur = static::getContainer()->get(UserRepository::class)->findOneBy(['username' => 'ramassage']);
+        $sesColis = static::getContainer()->get(ColisRepository::class)->count(['agent' => $chauffeur]);
+        $this->assertGreaterThan(0, $sesColis, 'Données de démonstration : colis saisis par l\'agent de ramassage.');
+
+        // Filtre « Ajouté par » : seulement ses colis, et le bouton d'impression reprend ce filtre.
+        $crawler = $this->client->request('GET', '/colis', ['agent' => $this->hid($chauffeur->getId()), 'tous' => 1, 'par' => 500]);
+        $this->assertResponseIsSuccessful();
+        $this->assertSelectorExists('select[name="agent"] option[selected]');
+        $this->assertSame($this->hid($chauffeur->getId()), $crawler->filter('#modal-etiquettes input[name="agent"]')->attr('value'));
+        $this->assertSelectorTextContains('#modal-etiquettes', 'ajoutés par '.$chauffeur->getNomComplet());
+
+        $this->client->request('GET', '/colis/etiquettes.pdf', ['agent' => $this->hid($chauffeur->getId()), 'tous' => 1, 'format' => 'a6']);
+        $this->assertResponseIsSuccessful();
+        $this->assertSame('application/pdf', $this->client->getResponse()->headers->get('Content-Type'));
+        $this->assertStringStartsWith('%PDF', (string) $this->client->getResponse()->getContent());
+
+        // Aucun colis pour ces critères : retour à la liste avec un message.
+        $this->client->request('GET', '/colis/etiquettes.pdf', ['q' => 'introuvable-zzz']);
+        $this->assertResponseRedirects();
+        $this->client->followRedirect();
+        $this->assertSelectorTextContains('.alert-warning', 'Aucun colis à étiqueter');
+
+        // L'agent de ramassage n'a pas le filtre (il ne voit que ses colis) mais peut imprimer ses étiquettes.
+        $this->connecter('ramassage');
+        $this->client->request('GET', '/colis');
+        $this->assertSelectorNotExists('select[name="agent"]');
+        $this->client->request('GET', '/colis/etiquettes.pdf', ['format' => 'thermique']);
+        $this->assertResponseIsSuccessful();
+    }
+
     private function connecter(string $login): void
     {
         $this->client->loginUser(static::getContainer()->get(UserRepository::class)->findOneBy(['username' => $login]));

@@ -53,6 +53,9 @@ class ColisRepository extends ServiceEntityRepository
         if (!empty($filtres['expedition'])) {
             $qb->andWhere('e.id = :exp')->setParameter('exp', (int) $filtres['expedition']);
         }
+        if (!empty($filtres['agent'])) {
+            $qb->andWhere('ag.id = :agent')->setParameter('agent', (int) $filtres['agent']);
+        }
         if (!empty($filtres['du'])) {
             $qb->andWhere('c.dateReception >= :du')->setParameter('du', new \DateTimeImmutable($filtres['du'].' 00:00:00'));
         }
