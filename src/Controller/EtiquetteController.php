@@ -7,6 +7,7 @@ use App\Entity\Expedition;
 use App\Entity\User;
 use App\Repository\ColisRepository;
 use App\Security\ColisVoter;
+use App\Security\IdChiffreur;
 use App\Service\Etiquettes;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -35,11 +36,16 @@ class EtiquetteController extends AbstractController
     /** Toutes les étiquettes d'une expédition (préparation du chargement). */
     #[Route('/expeditions/{id}/etiquettes.pdf', name: 'expedition_etiquettes', requirements: ['id' => self::ID], methods: ['GET'])]
     #[IsGranted(User::ROLE_ADMIN)]
-    public function expedition(Request $request, Expedition $expedition, ColisRepository $colisRepository, Etiquettes $etiquettes): Response
+    public function expedition(Request $request, Expedition $expedition, ColisRepository $colisRepository, Etiquettes $etiquettes, IdChiffreur $chiffreur): Response
     {
-        $liste = $colisRepository->findBy(['expedition' => $expedition], ['numeroSuivi' => 'ASC']);
+        // Facultatif : seulement les colis ramassés par un camion (chargement camion par camion).
+        $criteres = ['expedition' => $expedition];
+        if ($camion = $chiffreur->decodeOptionnel($request->query->get('camion'))) {
+            $criteres['camion'] = $camion;
+        }
+        $liste = $colisRepository->findBy($criteres, ['numeroSuivi' => 'ASC']);
         if (!$liste) {
-            $this->addFlash('warning', 'Aucun colis dans cette expédition.');
+            $this->addFlash('warning', $camion ? 'Aucun colis de ce camion dans cette expédition.' : 'Aucun colis dans cette expédition.');
 
             return $this->redirectToRoute('expedition_show', ['id' => $expedition->getId()]);
         }

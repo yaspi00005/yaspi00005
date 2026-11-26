@@ -10,6 +10,7 @@ use App\Enum\StatutColis;
 use App\Enum\StatutPaiement;
 use App\Form\ColisType;
 use App\Form\EncaissementType;
+use App\Repository\CamionRepository;
 use App\Repository\ClientRepository;
 use App\Repository\ColisRepository;
 use App\Service\Etiquettes;
@@ -60,7 +61,7 @@ class ColisController extends AbstractController
     }
 
     #[Route('', name: 'colis_index', methods: ['GET'])]
-    public function index(Request $request, ColisRepository $colisRepository, ExpeditionRepository $expeditions, ExportExcel $excel, UserRepository $users): Response
+    public function index(Request $request, ColisRepository $colisRepository, ExpeditionRepository $expeditions, ExportExcel $excel, UserRepository $users, CamionRepository $camions): Response
     {
         $filtres = $this->filtres($request);
         $masquerRecuperes = $this->masquerRecuperes($request, $filtres) && 'csv' !== $request->query->get('export');
@@ -68,12 +69,12 @@ class ColisController extends AbstractController
 
         if ('csv' === $request->query->get('export')) {
             return $excel->reponse('colis-'.date('Y-m-d').'.xlsx', 'Liste des colis',
-                ['N° suivi', 'Date', 'Ajouté par', 'Client', 'Téléphone client', 'Destinataire', 'Tél. destinataire', 'Expédition', 'Nb colis', 'Tarif', 'Remise', 'Payé', 'Reste', 'Statut', 'Paiement'],
+                ['N° suivi', 'Date', 'Ajouté par', 'Camion', 'Client', 'Téléphone client', 'Destinataire', 'Tél. destinataire', 'Expédition', 'Nb colis', 'Tarif', 'Remise', 'Payé', 'Reste', 'Statut', 'Paiement'],
                 (function () use ($qb) {
                     foreach ($qb->getQuery()->toIterable() as $c) {
                         /* @var Colis $c */
                         yield [
-                            $c->getNumeroSuivi(), $c->getDateReception()->format('d/m/Y H:i'), $c->getAgent()?->getNomComplet(),
+                            $c->getNumeroSuivi(), $c->getDateReception()->format('d/m/Y H:i'), $c->getAgent()?->getNomComplet(), $c->getCamion()?->getNom(),
                             $c->getClient()->getNomComplet(), $c->getClient()->getTelephone(),
                             $c->getDestinataireNom(), $c->getDestinataireTelephone(),
                             $c->getExpedition()?->getNumero(), $c->getNombreArticles(),
@@ -97,6 +98,7 @@ class ColisController extends AbstractController
             'statuts' => StatutColis::cases(),
             'statutsPaiement' => StatutPaiement::cases(),
             'expeditions' => $expeditions->filtreQb($this->getUser())->setMaxResults(50)->getQuery()->getResult(),
+            'camions' => $this->isGranted(User::ROLE_RAMASSAGE) ? $camions->findBy([], ['actif' => 'DESC', 'nom' => 'ASC']) : [],
             // Filtre « Ajouté par » (le chauffeur qui a ramassé et saisi les colis) : administrateur seulement.
             'agents' => $this->isGranted(User::ROLE_ADMIN) ? array_values(array_filter($users->findBy(['actif' => true], ['prenom' => 'ASC']),
                 fn (User $u) => \in_array($u->getRolePrincipal(), [User::ROLE_ADMIN, User::ROLE_RAMASSAGE], true))) : [],
@@ -116,7 +118,7 @@ class ColisController extends AbstractController
         if (!$colis) {
             $this->addFlash('warning', 'Aucun colis à étiqueter pour ces critères.');
 
-            return $this->redirectToRoute('colis_index', array_filter($request->query->all(), fn ($v, $k) => \in_array($k, ['q', 'statut', 'paiement', 'expedition', 'du', 'au', 'agent', 'tous'], true), \ARRAY_FILTER_USE_BOTH));
+            return $this->redirectToRoute('colis_index', array_filter($request->query->all(), fn ($v, $k) => \in_array($k, ['q', 'statut', 'paiement', 'expedition', 'camion', 'du', 'au', 'agent', 'tous'], true), \ARRAY_FILTER_USE_BOTH));
         }
 
         return new Response($etiquettes->pdf($colis, $request->query->getString('format'), null, $request->query->getInt('debut', 1)), 200, [
@@ -138,6 +140,7 @@ class ColisController extends AbstractController
             'du' => $date('du'),
             'au' => $date('au'),
             'agent' => $this->isGranted(User::ROLE_ADMIN) ? $this->chiffreur->decodeOptionnel($request->query->get('agent')) : null,
+            'camion' => $this->chiffreur->decodeOptionnel($request->query->get('camion')),
         ];
     }
 
@@ -164,9 +167,11 @@ class ColisController extends AbstractController
 
     #[Route('/nouveau', name: 'colis_new', methods: ['GET', 'POST'])]
     #[IsGranted(User::ROLE_RAMASSAGE)]
-    public function new(Request $request, ClientRepository $clients, ColisRepository $colisRepository, TypeMarchandiseRepository $types, Doublons $doublons): Response
+    public function new(Request $request, ClientRepository $clients, ColisRepository $colisRepository, TypeMarchandiseRepository $types, Doublons $doublons, CamionRepository $camions): Response
     {
         $colis = new Colis();
+        // Le chauffeur qui saisit le colis : son camion est proposé d'office.
+        $colis->setCamion($camions->findOneBy(['chauffeur' => $this->getUser(), 'actif' => true]));
         if (($clientId = $this->chiffreur->decodeOptionnel($request->query->get('client'))) && $client = $clients->find($clientId)) {
             $colis->setClient($client);
         }

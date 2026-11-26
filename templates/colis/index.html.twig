@@ -39,6 +39,14 @@
                 </select>
             </div>
             {% endif %}
+            {% if camions %}
+            <div class="col-md-2">
+                <select name="camion" class="form-select form-control" aria-label="Camion">
+                    <option value="">Tous les camions</option>
+                    {% for k in camions %}<option value="{{ hid(k.id) }}" {{ filtres.camion == k.id ? 'selected' }}>{{ k.nom }}{{ not k.actif ? ' (retiré)' }}</option>{% endfor %}
+                </select>
+            </div>
+            {% endif %}
             {% if agents %}
             <div class="col-md-2">
                 <select name="agent" class="form-select form-control" aria-label="Ajouté par">
@@ -85,7 +93,7 @@
                         <th>N° suivi</th>
                         <th>Client</th>
                         <th>Destinataire</th>
-                        {% if is_granted('ROLE_RAMASSAGE') %}<th>Expédition</th>{% endif %}
+                        {% if is_granted('ROLE_RAMASSAGE') %}<th>Expédition</th><th>Camion</th>{% endif %}
                         <th class="num">Nb colis</th>
                         <th class="num">Montant</th>
                         <th class="num">Reste</th>
@@ -101,7 +109,8 @@
                         <td><a href="{{ path('colis_show', {id: c.id, retour: app.request.requestUri}) }}" class="text-primary font-w600">{{ c.numeroSuivi }}</a><br><small class="text-muted">{{ c.dateReception|date('d/m/Y H:i') }}</small></td>
                         <td>{{ c.client.nomComplet }}<br><small class="text-muted">{{ c.client.telephone|tel }}</small></td>
                         <td>{{ c.destinataireNom }}<br><small class="text-muted">{{ c.destinataireTelephone|tel }}</small></td>
-                        {% if is_granted('ROLE_RAMASSAGE') %}<td>{% if c.expedition %}{% if is_granted('ROLE_ADMIN') %}<a href="{{ path('expedition_show', {id: c.expedition.id}) }}">{{ c.expedition.numero }}</a>{% else %}{{ c.expedition.numero }}{% endif %}<br><small class="text-muted">{{ c.expedition.destination.label }}</small>{% else %}<span class="text-muted">—</span>{% endif %}</td>{% endif %}
+                        {% if is_granted('ROLE_RAMASSAGE') %}<td>{% if c.expedition %}{% if is_granted('ROLE_ADMIN') %}<a href="{{ path('expedition_show', {id: c.expedition.id}) }}">{{ c.expedition.numero }}</a>{% else %}{{ c.expedition.numero }}{% endif %}<br><small class="text-muted">{{ c.expedition.destination.label }}</small>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+                        <td>{% if c.camion %}<span class="badge badge-sm light" style="background-color: {{ c.camion.couleur }}22; color: {{ c.camion.couleur }}">{{ c.camion.nom }}</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>{% endif %}
                         <td class="num">{{ c.nombreArticles }}</td>
                         <td class="num">{{ c.montantNet|money_local }}</td>
                         <td class="num {{ c.montantRestant > 0 ? 'text-danger font-w600' }}">{{ c.montantRestant|money_local }}</td>
@@ -110,7 +119,7 @@
                         {% if not agentSeul %}<td>{{ c.agent ? c.agent.nomComplet : '—' }}</td>{% endif %}
                     </tr>
                 {% else %}
-                    <tr><td colspan="11"><div class="empty-state"><i class="fas fa-search"></i>Aucun colis ne correspond à ces critères.</div></td></tr>
+                    <tr><td colspan="12"><div class="empty-state"><i class="fas fa-search"></i>Aucun colis ne correspond à ces critères.</div></td></tr>
                 {% endfor %}
                 </tbody>
             </table>
@@ -120,12 +129,14 @@
 </div>
 {% if colis.total %}
 {% set agentChoisi = agents|filter(u => u.id == filtres.agent)|first %}
+{% set camionChoisi = camions|filter(k => k.id == filtres.camion)|first %}
+{% set expeditionChoisie = expeditions|filter(e => e.id == filtres.expedition)|first %}
 {% include 'partials/_modal_etiquettes.html.twig' with {
     action: path('colis_etiquettes_liste'),
     nombre: null,
-    titre: 'Étiquettes des ' ~ colis.total ~ ' colis' ~ (agentChoisi ? ' ajoutés par ' ~ agentChoisi.nomComplet : ''),
+    titre: 'Étiquettes des ' ~ colis.total ~ ' colis' ~ (expeditionChoisie ? ' de ' ~ expeditionChoisie.numero : '') ~ (camionChoisi ? ' · camion ' ~ camionChoisi.nom : '') ~ (agentChoisi ? ' ajoutés par ' ~ agentChoisi.nomComplet : ''),
     aide: 'Une étiquette par carton pour chaque colis de la liste (filtres en cours), à coller sur les colis. ' ~ constant('App\\Service\\Etiquettes::MAX') ~ ' étiquettes au plus par impression : utilisez les dates pour réduire la liste si besoin.',
-    champs: {q: filtres.q, statut: filtres.statut, paiement: filtres.paiement, expedition: filtres.expedition ? hid(filtres.expedition) : null, du: filtres.du, au: filtres.au, agent: filtres.agent ? hid(filtres.agent) : null, tous: app.request.query.get('tous')},
+    champs: {q: filtres.q, statut: filtres.statut, paiement: filtres.paiement, expedition: filtres.expedition ? hid(filtres.expedition) : null, camion: filtres.camion ? hid(filtres.camion) : null, du: filtres.du, au: filtres.au, agent: filtres.agent ? hid(filtres.agent) : null, tous: app.request.query.get('tous')},
 } %}
 {% endif %}
 {% endblock %}

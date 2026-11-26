@@ -1,5 +1,6 @@
 {# Choix du format d'impression des étiquettes. Paramètres : action (URL du PDF), nombre (null = une par article de chaque colis), titre,
-   champs (facultatif : filtres à transmettre, ex. liste des colis d'un chauffeur), aide (facultatif : texte sous le titre) #}
+   champs (facultatif : filtres à transmettre, ex. liste des colis d'un chauffeur), aide (facultatif : texte sous le titre),
+   camionsEtiquettes (facultatif : [{camion, nb}] pour n'imprimer que les colis d'un camion) #}
 <div class="modal fade" id="modal-etiquettes" tabindex="-1" aria-labelledby="modal-etiquettes-titre" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <form class="modal-content js-form-etiquettes" method="get" action="{{ action }}" target="_blank" data-multi-submit>
@@ -10,6 +11,13 @@
             <div class="modal-body">
                 {% for nom, valeur in champs|default({}) %}{% if valeur is not null and valeur != '' %}<input type="hidden" name="{{ nom }}" value="{{ valeur }}">{% endif %}{% endfor %}
                 {% if aide|default(null) %}<p class="fs-13 text-muted">{{ aide }}</p>{% endif %}
+                {% if camionsEtiquettes|default([]) %}
+                <label class="form-label" for="etiquettes-camion">Camion</label>
+                <select name="camion" id="etiquettes-camion" class="form-control form-select mb-3">
+                    <option value="">Tous les camions</option>
+                    {% for l in camionsEtiquettes %}<option value="{{ hid(l.camion.id) }}">{{ l.camion.nom }} ({{ l.nb }} colis)</option>{% endfor %}
+                </select>
+                {% endif %}
                 <label class="form-label" for="etiquettes-format">Format d'impression</label>
                 <select name="format" id="etiquettes-format" class="form-control form-select mb-3 js-etiquettes-format">
                     {% for cle, f in constant('App\\Service\\Etiquettes::FORMATS') %}<option value="{{ cle }}">{{ f.libelle }}</option>{% endfor %}

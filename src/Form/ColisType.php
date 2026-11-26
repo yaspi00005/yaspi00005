@@ -2,11 +2,13 @@
 
 namespace App\Form;
 
+use App\Entity\Camion;
 use App\Entity\Client;
 use App\Entity\Colis;
 use App\Entity\Expedition;
 use App\Enum\StatutExpedition;
 use App\Enum\TypeExpedition;
+use App\Repository\CamionRepository;
 use App\Repository\ClientRepository;
 use App\Repository\ExpeditionRepository;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
@@ -22,6 +24,7 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Component\Validator\Constraints\All;
 use Symfony\Component\Validator\Constraints\Count;
 use Symfony\Component\Validator\Constraints\Image;
+use Symfony\Component\Validator\Constraints\NotNull;
 
 class ColisType extends AbstractType
 {
@@ -30,6 +33,7 @@ class ColisType extends AbstractType
         /** @var Colis|null $colis */
         $colis = $builder->getData();
         $expeditionActuelle = $colis?->getExpedition();
+        $camionActuel = $colis?->getCamion();
 
         $builder
             ->add('client', EntityType::class, [
@@ -42,6 +46,23 @@ class ColisType extends AbstractType
             ])
             ->add('destinataireNom', TextType::class, ['label' => 'Nom du destinataire'])
             ->add('destinataireTelephone', TelType::class, ['label' => 'Téléphone du destinataire', 'help' => 'Le destinataire recevra un SMS à l\'arrivée.'])
+            ->add('camion', EntityType::class, [
+                'label' => 'Camion',
+                'class' => Camion::class,
+                // Camions en service, plus celui déjà choisi s'il a été retiré depuis.
+                'query_builder' => function (CamionRepository $r) use ($camionActuel) {
+                    $qb = $r->createQueryBuilder('k')->andWhere('k.actif = true')->orderBy('k.nom', 'ASC');
+                    if ($camionActuel) {
+                        $qb->orWhere('k.id = :camionActuel')->setParameter('camionActuel', $camionActuel->getId());
+                    }
+
+                    return $qb;
+                },
+                'choice_label' => fn (Camion $k) => $k->getNom().($k->getChauffeur() ? ' — '.$k->getChauffeur()->getNomComplet() : ''),
+                'placeholder' => 'Choisir le camion…',
+                'help' => 'Camion qui a ramassé le colis : les étiquettes peuvent ensuite être imprimées par camion.',
+                'constraints' => [new NotNull(message: 'Choisissez le camion qui a ramassé le colis.')],
+            ])
             ->add('expedition', EntityType::class, [
                 'label' => 'Expédition',
                 'class' => Expedition::class,

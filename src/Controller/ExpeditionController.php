@@ -222,6 +222,7 @@ class ExpeditionController extends AbstractController
             'statutsColis' => StatutColis::cases(),
             'parStatut' => $colisRepository->compterParStatut(null, $expedition),
             'clients' => \count(array_unique($expedition->getColis()->map(fn (Colis $c) => $c->getClient()->getId())->toArray())),
+            'camionsEtiquettes' => self::camions($expedition),
             'parCaissier' => $paiements->totauxParCaissier($filtrePaiements),
             'statuts' => StatutExpedition::cases(),
             'colisSansExpedition' => $colisSansExpedition,
@@ -229,6 +230,25 @@ class ExpeditionController extends AbstractController
                 ? $this->createForm(DepenseExpeditionType::class, new DepenseExpedition(), ['action' => $this->generateUrl('expedition_depense_new', ['id' => $expedition->getId()])])->createView()
                 : null,
         ]);
+    }
+
+    /**
+     * Camions ayant ramassé des colis de l'expédition, avec leur nombre de colis (impression des étiquettes par camion).
+     *
+     * @return list<array{camion: \App\Entity\Camion, nb: int}>
+     */
+    private static function camions(Expedition $expedition): array
+    {
+        $camions = [];
+        foreach ($expedition->getColis() as $c) {
+            if ($k = $c->getCamion()) {
+                $camions[$k->getId()] ??= ['camion' => $k, 'nb' => 0];
+                ++$camions[$k->getId()]['nb'];
+            }
+        }
+        usort($camions, fn ($a, $b) => strcmp((string) $a['camion']->getNom(), (string) $b['camion']->getNom()));
+
+        return $camions;
     }
 
     #[Route('/{id}/modifier', name: 'expedition_edit', requirements: ['id' => self::ID], methods: ['GET', 'POST'])]

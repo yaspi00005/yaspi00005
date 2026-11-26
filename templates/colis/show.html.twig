@@ -339,6 +339,10 @@
                 {% else %}
                     <p class="text-warning"><i class="fas fa-exclamation-triangle me-1"></i> Pas encore affecté à une expédition.</p>
                 {% endif %}
+                {% if is_granted('ROLE_RAMASSAGE') %}
+                    <p class="mb-3"><i class="fas fa-truck text-primary me-1"></i> Camion :
+                        {% if colis.camion %}<strong>{{ colis.camion.nom }}</strong>{% if colis.camion.chauffeur %} · {{ colis.camion.chauffeur.nomComplet }}{% endif %}{% else %}<span class="text-warning">non renseigné</span>{% endif %}</p>
+                {% endif %}
                 <ul class="timeline-statut">
                     {% for h in colis.historique|reverse %}
                         <li><span class="point"></span>

@@ -68,6 +68,11 @@ class Colis
     #[ORM\JoinColumn(onDelete: 'SET NULL')]
     private ?User $agent = null;
 
+    /** Camion qui a ramassé le colis (étiquettes imprimées par camion). */
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(onDelete: 'SET NULL')]
+    private ?Camion $camion = null;
+
     #[ORM\Column(length: 20, enumType: TypeExpedition::class)]
     private TypeExpedition $typeExpedition = TypeExpedition::Standard;
 
@@ -246,6 +251,18 @@ class Colis
     public function setAgent(?User $agent): static
     {
         $this->agent = $agent;
+
+        return $this;
+    }
+
+    public function getCamion(): ?Camion
+    {
+        return $this->camion;
+    }
+
+    public function setCamion(?Camion $camion): static
+    {
+        $this->camion = $camion;
 
         return $this;
     }

@@ -263,5 +263,5 @@
         </div>
     </div>
 </div>
-{% if is_granted('ROLE_ADMIN') %}{% include 'partials/_modal_etiquettes.html.twig' with {action: path('expedition_etiquettes', {id: expedition.id}), nombre: null, titre: 'Étiquettes de tous les colis de ' ~ expedition.numero} %}{% endif %}
+{% if is_granted('ROLE_ADMIN') %}{% include 'partials/_modal_etiquettes.html.twig' with {action: path('expedition_etiquettes', {id: expedition.id}), nombre: null, titre: 'Étiquettes des colis de ' ~ expedition.numero, camionsEtiquettes: camionsEtiquettes} %}{% endif %}
 {% endblock %}

@@ -28,10 +28,11 @@ class ColisRepository extends ServiceEntityRepository
     public function filtreQb(?User $user, array $filtres = []): QueryBuilder
     {
         $qb = $this->createQueryBuilder('c')
-            ->addSelect('cl', 'e', 'ag')
+            ->addSelect('cl', 'e', 'ag', 'k')
             ->join('c.client', 'cl')
             ->leftJoin('c.expedition', 'e')
             ->leftJoin('c.agent', 'ag')
+            ->leftJoin('c.camion', 'k')
             ->orderBy('c.dateReception', 'DESC')->addOrderBy('c.id', 'DESC');
 
         Perimetre::appliquer($qb, $user, 'c', $filtres['q'] ?? null);
@@ -52,6 +53,9 @@ class ColisRepository extends ServiceEntityRepository
         }
         if (!empty($filtres['expedition'])) {
             $qb->andWhere('e.id = :exp')->setParameter('exp', (int) $filtres['expedition']);
+        }
+        if (!empty($filtres['camion'])) {
+            $qb->andWhere('IDENTITY(c.camion) = :camion')->setParameter('camion', (int) $filtres['camion']);
         }
         if (!empty($filtres['agent'])) {
             $qb->andWhere('ag.id = :agent')->setParameter('agent', (int) $filtres['agent']);
