@@ -28,6 +28,13 @@ class AppelRepository extends ServiceEntityRepository
         'archives' => '🗄️ Archives',
     ];
 
+    /** Motifs d'archivage (filtre de l'onglet Archives). */
+    public const MOTIFS = [
+        'traite' => '✔️ Archivés à la main (Traité)',
+        'effectue' => '🚚 Ramassage effectué',
+        'annule' => '❌ Ramassage annulé',
+    ];
+
     /** Colonnes triables du tableau (clic sur le titre) => expression DQL. */
     public const TRIS = [
         'date' => 'a.dateAppel', 'conteneur' => 'dateConteneurTri', 'camion' => 'cam.nom', 'nom' => 'a.nom',
@@ -74,6 +81,14 @@ class AppelRepository extends ServiceEntityRepository
             'a_reprogrammer' => $qb->andWhere('r.id IS NOT NULL AND r.datePrevue < :aujourdhui')->setParameter('aujourdhui', new \DateTimeImmutable('today')),
             default => null, // 'tous', 'en_cours' et 'archives'
         };
+        // Archives : pourquoi l'appel est sorti de la liste.
+        if ('archives' === $vue && isset(self::MOTIFS[$motif = $filtres['motif'] ?? ''])) {
+            match ($motif) {
+                'traite' => $qb->andWhere('a.traiteLe IS NOT NULL'),
+                'effectue' => $qb->andWhere('a.traiteLe IS NULL AND r.statut = :motifStatut')->setParameter('motifStatut', StatutRamassage::Effectue),
+                'annule' => $qb->andWhere('a.traiteLe IS NULL AND r.statut = :motifStatut')->setParameter('motifStatut', StatutRamassage::Annule),
+            };
+        }
         if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $filtres['du'] ?? '')) {
             $qb->andWhere('a.dateAppel >= :du')->setParameter('du', new \DateTimeImmutable($filtres['du']));
         }

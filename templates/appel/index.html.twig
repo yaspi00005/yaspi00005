@@ -70,7 +70,15 @@
                     <option value="site" {{ filtres.source == 'site' ? 'selected' }}>🌐 Demande en ligne</option>
                 </select>
             </div>
-            <div class="col-md-10">
+            {% if filtres.vue == 'archives' %}
+            <div class="col-md-3">
+                <select name="motif" class="form-control form-select" aria-label="Motif d'archivage" data-envoi-auto>
+                    <option value="">Toutes les archives</option>
+                    {% for cle, libelle in motifs %}<option value="{{ cle }}" {{ filtres.motif == cle ? 'selected' }}>{{ libelle }}</option>{% endfor %}
+                </select>
+            </div>
+            {% endif %}
+            <div class="col-md-{{ filtres.vue == 'archives' ? 7 : 10 }}">
                 <select name="expedition" class="form-control form-select" aria-label="Conteneur" data-envoi-auto>
                     <option value="">Tous les conteneurs</option>
                     {% for e in expeditions %}<option value="{{ hid(e.id) }}" {{ filtres.expedition == e.id ? 'selected' }}>{{ e.destination.ville }} — départ le {{ e.dateDepart|date('d/m/Y') }}</option>{% endfor %}
@@ -80,6 +88,18 @@
                 <button class="btn btn-primary w-100" type="submit" aria-label="Filtrer"><i class="fas fa-filter"></i></button>
                 <a href="{{ path('appel_index') }}" class="btn btn-light" title="Réinitialiser" aria-label="Réinitialiser"><i class="fas fa-times"></i></a>
             </div>
+        </form>
+        {% set enArchives = filtres.vue == 'archives' %}
+        <form method="post" action="{{ path('appel_lot') }}" id="appels-lot" class="registre-lot d-flex flex-wrap align-items-center gap-2 mb-2 js-appels-lot"
+              data-confirm="{{ enArchives ? 'Les appels cochés reviendront dans la liste des appels en cours.' : 'Les appels cochés passeront aux Archives. Leurs ramassages prévus seront marqués effectués.' }}"
+              data-confirm-titre="{{ enArchives ? 'Remettre en cours la sélection ?' : 'Archiver la sélection ?' }}" data-confirm-type="{{ enArchives ? 'warning' : 'primary' }}" data-confirm-bouton="{{ enArchives ? 'Remettre en cours' : 'Oui, archiver' }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('appels-lot') }}">
+            <input type="hidden" name="action" value="{{ enArchives ? 'restaurer' : 'archiver' }}">
+            <input type="hidden" name="retour" value="{{ app.request.pathInfo }}?{{ app.request.query.all|url_encode }}">
+            <button class="btn btn-sm {{ enArchives ? 'btn-outline-warning' : 'btn-outline-secondary' }} js-lot-bouton" disabled>
+                <i class="fas {{ enArchives ? 'fa-undo' : 'fa-archive' }} me-1"></i>{{ enArchives ? 'Remettre en cours' : 'Archiver' }} la sélection (<span class="js-lot-nb">0</span>)
+            </button>
+            <small class="text-muted">Cochez des appels pour les {{ enArchives ? 'remettre en cours' : 'archiver' }} d'un coup.</small>
         </form>
         <div id="registre-liste" data-rafraichir="30">
             {% include 'appel/_liste.html.twig' %}

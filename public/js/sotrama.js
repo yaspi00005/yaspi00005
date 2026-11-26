@@ -662,12 +662,38 @@
         const rafraichir = function (force) {
             // Pas pendant une saisie dans le tableau, ni quand l'onglet est caché (sauf après un changement d'ordre).
             if (force !== true && (document.hidden || liste.contains(document.activeElement))) { return; }
+            // Pas non plus pendant une sélection d'appels à archiver (les cases seraient perdues).
+            if (force !== true && liste.querySelector('.js-lot-case:checked')) { return; }
             fetch(window.location.href, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
                 .then(r => r.ok && !r.redirected ? r.text() : Promise.reject())
                 .then(html => { liste.innerHTML = html; })
                 .catch(() => {});
         };
         setInterval(rafraichir, delai);
+
+        // Sélection d'appels (archiver / remettre en cours d'un coup) : nombre coché et bouton actif.
+        const lot = document.querySelector('.js-appels-lot');
+        const majLot = function () {
+            if (!lot) { return; }
+            const cases = Array.from(liste.querySelectorAll('.js-lot-case'));
+            const cochees = cases.filter(c => c.checked);
+            lot.querySelector('.js-lot-nb').textContent = cochees.length;
+            lot.querySelector('.js-lot-bouton').disabled = cochees.length === 0;
+            const tout = liste.querySelector('.js-lot-tout');
+            if (tout) {
+                tout.checked = cochees.length > 0 && cochees.length === cases.length;
+                tout.indeterminate = cochees.length > 0 && cochees.length < cases.length;
+            }
+            cases.forEach(c => { const l = c.closest('tr, .registre-fiche'); if (l) { l.classList.toggle('table-active', c.checked); } });
+        };
+        liste.addEventListener('change', function (e) {
+            if (e.target.classList.contains('js-lot-tout')) {
+                // Les deux affichages (tableau et fiches) partagent la même valeur : on coche les cases visibles du tableau.
+                liste.querySelectorAll('.table-responsive .js-lot-case').forEach(c => { c.checked = e.target.checked; });
+            }
+            if (e.target.matches('.js-lot-case, .js-lot-tout')) { majLot(); }
+        });
+        new MutationObserver(majLot).observe(liste, { childList: true });
         document.addEventListener('visibilitychange', function () { if (!document.hidden) { rafraichir(); } });
 
         // Ordre de passage du camion : flèches ↑ ↓ sans recharger la page. La ligne bouge tout de suite,

@@ -68,6 +68,7 @@ class AppelController extends AbstractController
             'au' => $request->query->getString('au'),
             'utilisateur' => $this->chiffreur->decodeOptionnel($request->query->get('utilisateur')),
             'source' => $request->query->getString('source'),
+            'motif' => \array_key_exists($mo = $request->query->getString('motif'), AppelRepository::MOTIFS) ? $mo : '',
             'tri' => \array_key_exists($t = $request->query->getString('tri'), AppelRepository::TRIS) ? $t : '',
             'sens' => 'desc' === $request->query->getString('sens') ? 'desc' : 'asc',
         ];
@@ -107,6 +108,7 @@ class AppelController extends AbstractController
         return $this->render('appel/index.html.twig', $donnees + [
             'form' => $form,
             'vues' => AppelRepository::VUES,
+            'motifs' => AppelRepository::MOTIFS,
             'camions' => $camionsActifs,
             'chauffeurs' => array_values(array_unique(array_filter(array_map(fn ($c) => $c->getChauffeur(), $camionsActifs)), \SORT_REGULAR)),
             'expeditions' => $expeditions->findBy(['statut' => \App\Enum\StatutExpedition::EnPreparation], ['dateDepart' => 'ASC']),
@@ -214,6 +216,46 @@ class AppelController extends AbstractController
         }
 
         return $this->redirect($this->retour($request));
+    }
+
+    /** Plusieurs appels cochés : archivés (comme « Traité ») ou remis en cours depuis les Archives. */
+    #[Route('/lot', name: 'appel_lot', methods: ['POST'])]
+    public function lot(Request $request, AppelRepository $appels, Journaliseur $journal, EntityManagerInterface $em): Response
+    {
+        if (!$this->isCsrfTokenValid('appels-lot', $request->getPayload()->getString('_token'))) {
+            $this->addFlash('danger', 'Le formulaire a expiré, recommencez.');
+
+            return $this->redirect($this->retour($request));
+        }
+        $archiver = 'restaurer' !== $request->getPayload()->getString('action');
+        $ids = array_values(array_unique(array_filter(array_map(
+            fn ($v) => \is_string($v) ? $this->chiffreur->decode($v) : null,
+            \array_slice($request->getPayload()->all('ids'), 0, 500),
+        ))));
+        $faits = 0;
+        $restes = 0;
+        foreach ($ids ? $appels->findBy(['id' => $ids]) : [] as $appel) {
+            if ($appel->isArchive() === $archiver) {
+                continue; // déjà dans l'état voulu
+            }
+            $this->registre->marquerTraite($appel, $this->getUser(), $archiver);
+            if ($appel->isArchive() !== $archiver) {
+                ++$restes; // ex. ramassage annulé : reste aux Archives
+                continue;
+            }
+            ++$faits;
+            $journal->ecrire($em, Journal::MODIFICATION, 'Appel de '.$appel->getNomComplet().($archiver ? ' archivé (sélection).' : ' remis en cours (sélection).'), 'Appel', $appel->getId(), clientId: $appel->getClient()?->getId());
+        }
+        if ($faits) {
+            $this->addFlash('success', \sprintf($archiver ? '%d appel%s archivé%2$s.' : '%d appel%s remis en cours.', $faits, $faits > 1 ? 's' : ''));
+        } else {
+            $this->addFlash('warning', 'Aucun appel modifié : cochez au moins un appel.');
+        }
+        if ($restes) {
+            $this->addFlash('warning', \sprintf('%d appel%s au ramassage annulé reste%s aux Archives : modifiez le ramassage pour le remettre en cours.', $restes, $restes > 1 ? 's' : '', $restes > 1 ? 'nt' : ''));
+        }
+
+        return $this->redirect($this->retour($request), Response::HTTP_SEE_OTHER);
     }
 
     #[Route('/{id}/supprimer', name: 'appel_delete', requirements: ['id' => self::ID], methods: ['POST'])]

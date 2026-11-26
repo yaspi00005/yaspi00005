@@ -420,6 +420,51 @@ final class RegistreAppelsTest extends WebTestCase
         $this->assertResponseStatusCodeSame(403);
     }
 
+    public function testArchivageDeLaSelectionEtFiltreParMotif(): void
+    {
+        $this->connecter('ramassage');
+        $crawler = $this->client->request('GET', '/appels');
+        $this->client->submit($crawler->selectButton("Enregistrer l'appel")->form(), [
+            'appel[nom]' => 'Keïta', 'appel[prenom]' => 'Fanta', 'appel[telephone]' => self::TELEPHONE,
+            'appel[codePostal]' => '77184', 'appel[ville]' => 'Émerainville',
+        ]);
+        $hid = static::getContainer()->get(IdChiffreur::class)->encode($this->appel()->getId());
+
+        // Case à cocher dans la liste et bouton « Archiver la sélection ».
+        $crawler = $this->client->request('GET', '/appels');
+        $this->assertSelectorExists('#registre-liste input.js-lot-case[value="'.$hid.'"][form="appels-lot"]');
+        $lot = $crawler->filter('form#appels-lot');
+        $this->assertSame('archiver', $lot->filter('input[name="action"]')->attr('value'));
+        $token = $lot->filter('input[name="_token"]')->attr('value');
+
+        $this->client->request('POST', '/appels/lot', ['_token' => $token, 'action' => 'archiver', 'ids' => [$hid, 'invalide'], 'retour' => '/appels']);
+        $this->assertResponseRedirects('/appels');
+        $this->client->followRedirect();
+        $this->assertSelectorTextContains('.alert-success, .toast, body', '1 appel archivé');
+        $appel = $this->appel();
+        $this->assertTrue($appel->isArchive());
+        $this->assertSame('ramassage', $appel->getTraitePar()->getUserIdentifier());
+
+        // Archives : filtre par motif.
+        $this->client->request('GET', '/appels', ['vue' => 'archives', 'motif' => 'traite', 'q' => 'Fanta']);
+        $this->assertSelectorExists('select[name="motif"] option[value="traite"][selected]');
+        $this->assertSelectorTextContains('#registre-liste', 'Fanta');
+        $this->assertSelectorTextContains('#registre-liste', 'Archivé le');
+        $this->client->request('GET', '/appels', ['vue' => 'archives', 'motif' => 'annule', 'q' => 'Fanta']);
+        $this->assertSelectorTextNotContains('#registre-liste', 'Fanta');
+
+        // Remise en cours de la sélection depuis les Archives.
+        $crawler = $this->client->request('GET', '/appels', ['vue' => 'archives']);
+        $this->assertSame('restaurer', $crawler->filter('form#appels-lot input[name="action"]')->attr('value'));
+        $this->client->request('POST', '/appels/lot', ['_token' => $token, 'action' => 'restaurer', 'ids' => [$hid]]);
+        $this->assertResponseRedirects('/appels');
+        $this->assertFalse($this->appel()->isArchive());
+
+        // Jeton invalide : rien ne change.
+        $this->client->request('POST', '/appels/lot', ['_token' => 'faux', 'action' => 'archiver', 'ids' => [$hid]]);
+        $this->assertFalse($this->appel()->isArchive());
+    }
+
     private function connecter(string $login): void
     {
         $this->client->loginUser(static::getContainer()->get(UserRepository::class)->findOneBy(['username' => $login]));
